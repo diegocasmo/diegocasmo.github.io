@@ -27,11 +27,11 @@ npm test                         # Node smoke tests against the built files
 - **Accessibility (WCAG 2.1 AA).** Semantic HTML, keyboard access, visible focus.
 - **Mobile-first, one breakpoint:** `max-width: 684px` (plus `@media print`). Use the CSS custom properties in `terminal.css`, not literal colors.
 - **Content direction:** software craftsmanship, building with AI, CS fundamentals, and building products.
-- **Agent experience.** `/llms.txt`, `/llms-full.txt`, `/{slug}.md`, and `/resume.md` make the site machine-readable. Keep them generated, never hand-maintained.
+- **Agent experience.** `/llms.txt`, `/llms-full.txt`, `/{slug}.md`, `/resume.md`, and `/reading.md` make the site machine-readable. Keep them generated, never hand-maintained.
 
 ## Invariants and gotchas
 
-- **Use `getPublishedPosts()` (`src/data/posts.ts`) for every post listing, feed, or agent route.** It removes drafts and sorts by date. Calling `getCollection('posts')` anywhere else can leak drafts; a test enforces this.
+- **Use `getPublishedPosts()` (`src/data/posts.ts`) for every post listing, feed, or agent route.** It removes drafts and sorts by date. Calling `getCollection('posts')` anywhere else can leak drafts. Likewise, read books only through `getBooks()` (`src/data/books.ts`). A test allows `getCollection(` only in those two files.
 - **`.md` mirrors and `/llms-full.txt` skip `externalLink` posts.**
 - **Person facts (job title, employer, `sameAs`) live in `src/data/person.ts`.** Both the homepage and `/about` use it with the same `#person` `@id`. Visible prose on `/about` and in `src/data/resume.md` needs a separate update.
 - **The filename is the URL slug** (`/{filename}/`, no date prefix). Renaming a post breaks inbound links unless you add a redirect in `astro.config.mjs`. Never remove existing redirects; they keep legacy date-prefixed and `/posts/` URLs alive.

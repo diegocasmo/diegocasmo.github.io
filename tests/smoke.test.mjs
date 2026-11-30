@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { parse } from 'parse5';
+import { parse as parseYaml } from 'yaml';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -97,6 +98,50 @@ test('llms.txt lists posts as Markdown', () => {
   assert.ok(body.includes('.md)'));
 });
 
+test('reading page and Markdown put every book in its section', () => {
+  // "section | title, by author" tuples, compared as multisets so re-reads of
+  // the same book in different years count separately.
+  const expected = parseYaml(
+    readFileSync(join(root, 'src/content/books.yaml'), 'utf8')
+  )
+    .map((book) => {
+      const section = book.current
+        ? 'current'
+        : (book.finished?.slice(0, 4) ?? 'undated');
+      return `${section} | ${book.title}, by ${book.author}`;
+    })
+    .sort();
+
+  const document = page('/reading/');
+  element(document, 'a', { href: '/reading/', 'aria-current': 'page' });
+  const cardText = (card, part) =>
+    text(element(card, 'p', { class: `book__${part}` })).trim();
+  const cards = elements(document, 'section').flatMap((section) =>
+    elements(section, 'li', { class: 'book' }).map(
+      (card) =>
+        `${attribute(element(section, 'h2'), 'id')} | ${cardText(card, 'title')}, by ${cardText(card, 'author')}`
+    )
+  );
+  assert.deepEqual(cards.sort(), expected);
+
+  const alternate = element(document, 'link', {
+    rel: 'alternate',
+    type: 'text/markdown',
+  });
+  assert.equal(new URL(attribute(alternate, 'href')).pathname, '/reading.md');
+  const markdown = output('reading.md');
+  const sectionKey = { 'Currently reading': 'current', Undated: 'undated' };
+  let section;
+  const lines = [];
+  for (const line of markdown.split('\n')) {
+    const heading = line.match(/^## (.+)$/);
+    if (heading) section = sectionKey[heading[1]] ?? heading[1];
+    else if (line.startsWith('- ')) lines.push(`${section} | ${line.slice(2)}`);
+  }
+  assert.deepEqual(lines.sort(), expected);
+  assert.ok(output('llms.txt').includes('/reading.md)'));
+});
+
 test('RSS feed is well-formed XML with channel and post data', () => {
   const body = output('rss.xml');
   assert.equal(XMLValidator.validate(body), true);
@@ -169,14 +214,17 @@ test('MDX mirrors contain prose without MDX syntax', () => {
   assert.doesNotMatch(body, /<\/?[A-Z][^>]*>/);
 });
 
-test('only src/data/posts.ts reads the posts collection', () => {
+test('only the src/data helpers read content collections', () => {
   const source = join(root, 'src');
   const offenders = readdirSync(source, {
     recursive: true,
     encoding: 'utf8',
   })
     .filter((file) => /\.(astro|ts|js|mjs)$/.test(file))
-    .filter((file) => file !== join('data', 'posts.ts'))
+    .filter(
+      (file) =>
+        file !== join('data', 'posts.ts') && file !== join('data', 'books.ts')
+    )
     .filter((file) =>
       readFileSync(join(source, file), 'utf8').includes('getCollection(')
     );

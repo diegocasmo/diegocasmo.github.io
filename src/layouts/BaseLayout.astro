@@ -30,6 +30,12 @@ const navLinks = [
     label: 'Products',
     match: (p: string) => p.startsWith('/products'),
   },
+  {
+    href: '/reading/',
+    label: 'Reading',
+    // Exact match so a future post slug like /reading-notes/ doesn't light it up.
+    match: (p: string) => p === '/reading/' || p === '/reading',
+  },
 ];
 
 const socials = [
