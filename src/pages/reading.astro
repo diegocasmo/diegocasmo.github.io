@@ -1,0 +1,268 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BookCard from '../components/BookCard.astro';
+import { getBooks } from '../data/books';
+
+const { current, groups } = await getBooks();
+---
+
+<BaseLayout
+  title="Reading"
+  description="Books Diego Castillo is reading now and has read, grouped by the year he finished them."
+>
+  <link
+    slot="head"
+    rel="alternate"
+    type="text/markdown"
+    href={new URL('/reading.md', Astro.site)}
+  />
+  <div class="page reading">
+    <h1 class="sr-only">Reading</h1>
+
+    {current.length > 0 && (
+      <section aria-labelledby="current">
+        <h2 id="current">Currently reading</h2>
+        <ul class="books" role="list">
+          {current.map((book) => (
+            <BookCard book={book} />
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <div class="reading__filter" data-filter hidden>
+      <label for="year-filter">Year</label>
+      <select id="year-filter">
+        <option value="">All years</option>
+        {groups.map((group) => (
+          <option value={group.key}>{group.label}</option>
+        ))}
+      </select>
+      <p class="sr-only" role="status" data-status></p>
+    </div>
+
+    {groups.map((group) => (
+      <section aria-labelledby={group.key} data-year={group.key}>
+        <h2 id={group.key}>{group.label}</h2>
+        <div class="year__body" id={`books-${group.key}`}>
+          <div class="year__inner">
+            <ul class="books" role="list">
+              {group.books.map((book) => (
+                <BookCard book={book} />
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+    ))}
+
+    <p class="reading__credit">
+      Covers from{' '}
+      <a href="https://openlibrary.org/" target="_blank" rel="noopener">
+        Open Library
+      </a>
+      .
+    </p>
+  </div>
+</BaseLayout>
+
+<script>
+  // Progressive enhancement: without JS every year stays visible and no
+  // control renders, so there's never a button or select that does nothing.
+  const filter = document.querySelector<HTMLElement>('[data-filter]');
+  const select = document.querySelector<HTMLSelectElement>('#year-filter');
+  const status = document.querySelector<HTMLElement>('[data-status]');
+  const sections = [
+    ...document.querySelectorAll<HTMLElement>('section[data-year]'),
+  ];
+
+  const toggles = new Map<HTMLElement, (expanded: boolean) => void>();
+
+  // Year toggles follow the WAI disclosure pattern: a button inside the
+  // heading keeps heading navigation working, unlike a heading in <summary>.
+  for (const section of sections) {
+    const heading = section.querySelector('h2');
+    const body = section.querySelector<HTMLElement>('.year__body');
+    if (!heading || !body) continue;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'year__toggle';
+    button.setAttribute('aria-controls', body.id);
+    button.append(...heading.childNodes);
+    heading.append(button);
+
+    const setExpanded = (expanded: boolean) => {
+      button.setAttribute('aria-expanded', String(expanded));
+      body.classList.toggle('is-collapsed', !expanded);
+      // The collapsed body is only clipped to zero height, so take it out of
+      // the tab order and accessibility tree explicitly.
+      body.inert = !expanded;
+    };
+    setExpanded(true);
+    toggles.set(section, setExpanded);
+
+    button.addEventListener('click', () =>
+      setExpanded(button.getAttribute('aria-expanded') !== 'true')
+    );
+  }
+
+  if (filter && select && status) {
+    const keys = new Set(sections.map((section) => section.dataset.year));
+
+    const yearFromUrl = () => {
+      const year = new URL(location.href).searchParams.get('year') ?? '';
+      return keys.has(year) ? year : '';
+    };
+
+    const apply = (year: string, announce: boolean) => {
+      select.value = year;
+      for (const section of sections) {
+        const shown = year === '' || section.dataset.year === year;
+        section.hidden = !shown;
+        // Picking a year the visitor collapsed would otherwise show nothing.
+        if (shown && year !== '') toggles.get(section)?.(true);
+      }
+      if (!announce) return;
+      const label = select.selectedOptions[0]?.textContent ?? '';
+      status.textContent = year ? `Showing ${label}` : 'Showing all years';
+    };
+
+    filter.hidden = false;
+    apply(yearFromUrl(), false);
+
+    // replaceState, not pushState: some browsers fire change on every arrow
+    // key in a closed select, which would flood the history with entries.
+    select.addEventListener('change', () => {
+      const url = new URL(location.href);
+      if (select.value) url.searchParams.set('year', select.value);
+      else url.searchParams.delete('year');
+      history.replaceState(history.state, '', url);
+      apply(select.value, true);
+    });
+  }
+</script>
+
+<style>
+  .reading section[hidden],
+  .reading__filter[hidden] {
+    display: none;
+  }
+
+  /* Adds to the site-wide 120px scroll-padding-top, which is shorter than
+     the ~131px sticky header, so #year links would land under it. */
+  .reading h2 {
+    scroll-margin-top: 30px;
+  }
+
+  .books {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2em 1em;
+    margin: 0;
+  }
+
+  /* Animating grid rows from 1fr to 0fr collapses to the content's real
+     height without measuring it in JS. */
+  .year__body {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.25s ease;
+  }
+
+  .year__body.is-collapsed {
+    grid-template-rows: 0fr;
+  }
+
+  .year__inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* The button is created by the script, so scoped styles need :global. */
+  .reading :global(.year__toggle) {
+    display: inline-flex;
+    align-items: center;
+    gap: 1ch;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+
+  .reading :global(.year__toggle:hover) {
+    background: none;
+    color: var(--accent);
+  }
+
+  .reading :global(.year__toggle)::before {
+    content: '';
+    width: 0;
+    height: 0;
+    border-block: 0.35em solid transparent;
+    border-inline-start: 0.5em solid var(--accent);
+    transform: rotate(90deg);
+    transition: transform 0.25s ease;
+  }
+
+  .reading :global(.year__toggle[aria-expanded='false'])::before {
+    transform: none;
+  }
+
+  .reading__filter {
+    display: flex;
+    align-items: center;
+    gap: 1ch;
+    margin-top: 25px;
+  }
+
+  .reading__credit {
+    margin-top: 50px;
+    font-size: 0.875em;
+  }
+
+  /* Forced colors drop the gradient arrow the site draws on selects. */
+  @media (forced-colors: active) {
+    #year-filter {
+      appearance: auto;
+      padding-right: 10px;
+    }
+
+    /* Forced colors repaint the transparent borders that shape the caret,
+       turning it into a box. */
+    .reading :global(.year__toggle)::before {
+      forced-color-adjust: none;
+      border-block-color: Canvas;
+      border-inline-start-color: CanvasText;
+    }
+  }
+
+  @media print {
+    .reading__filter {
+      display: none;
+    }
+
+    .reading section[hidden] {
+      display: block;
+    }
+
+    .year__body.is-collapsed {
+      grid-template-rows: 1fr;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .year__body,
+    .reading :global(.year__toggle)::before {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 684px) {
+    .books {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

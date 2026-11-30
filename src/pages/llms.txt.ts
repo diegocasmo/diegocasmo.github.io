@@ -21,6 +21,7 @@ This file indexes the blog's posts as Markdown for LLMs and agents. Each post is
 - [About Diego Castillo](${new URL('/about/', site).href}): Bio, experience, and contact links.
 - [Resume](${new URL('/resume.md', site).href}): Work history, projects, skills, and education (Markdown).
 - [Products](${new URL('/products/', site).href}): Products Diego has built.
+- [Reading](${new URL('/reading.md', site).href}): Books Diego is reading now and has read, by year (Markdown).
 
 ## Posts
 
