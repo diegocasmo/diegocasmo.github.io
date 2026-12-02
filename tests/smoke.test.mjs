@@ -142,6 +142,17 @@ test('reading page and Markdown put every book in its section', () => {
   assert.ok(output('llms.txt').includes('/reading.md)'));
 });
 
+test('reading page shows a labelled search and year filter', () => {
+  const filter = element(page('/reading/'), 'search', {
+    class: 'reading__filter',
+  });
+  assert.equal(attribute(filter, 'hidden'), undefined);
+  element(filter, 'label', { for: 'book-search' });
+  element(filter, 'input', { type: 'search', id: 'book-search' });
+  element(filter, 'label', { for: 'year-filter' });
+  element(filter, 'select', { id: 'year-filter' });
+});
+
 test('RSS feed is well-formed XML with channel and post data', () => {
   const body = output('rss.xml');
   assert.equal(XMLValidator.validate(body), true);

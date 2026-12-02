@@ -19,8 +19,37 @@ const { current, groups } = await getBooks();
   <div class="page reading">
     <h1 class="sr-only">Reading</h1>
 
+    <search class="reading__filter">
+      <label for="book-search">Search</label>
+      <input
+        type="search"
+        id="book-search"
+        placeholder="Title or author"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="search"
+      />
+      <label for="year-filter">Year</label>
+      <select id="year-filter">
+        <option value="">All years</option>
+        {groups.map((group) => (
+          <option value={group.key}>{group.label}</option>
+        ))}
+      </select>
+    </search>
+    <p class="sr-only" role="status" aria-atomic="true" data-status></p>
+
+    <div class="reading__empty" data-empty hidden>
+      <p data-empty-message></p>
+      <button type="button" data-clear>
+        Clear search
+      </button>
+    </div>
+
     {current.length > 0 && (
-      <section aria-labelledby="current">
+      <section aria-labelledby="current" data-current>
         <h2 id="current">Currently reading</h2>
         <ul class="books" role="list">
           {current.map((book) => (
@@ -29,17 +58,6 @@ const { current, groups } = await getBooks();
         </ul>
       </section>
     )}
-
-    <div class="reading__filter" data-filter hidden>
-      <label for="year-filter">Year</label>
-      <select id="year-filter">
-        <option value="">All years</option>
-        {groups.map((group) => (
-          <option value={group.key}>{group.label}</option>
-        ))}
-      </select>
-      <p class="sr-only" role="status" data-status></p>
-    </div>
 
     {groups.map((group) => (
       <section aria-labelledby={group.key} data-year={group.key}>
@@ -67,11 +85,17 @@ const { current, groups } = await getBooks();
 </BaseLayout>
 
 <script>
-  // Progressive enhancement: without JS every year stays visible and no
-  // control renders, so there's never a button or select that does nothing.
-  const filter = document.querySelector<HTMLElement>('[data-filter]');
+  import { matchesSearch, searchWords } from '../utils/search';
+
+  const input = document.querySelector<HTMLInputElement>('#book-search');
   const select = document.querySelector<HTMLSelectElement>('#year-filter');
   const status = document.querySelector<HTMLElement>('[data-status]');
+  const empty = document.querySelector<HTMLElement>('[data-empty]');
+  const emptyMessage = document.querySelector<HTMLElement>(
+    '[data-empty-message]'
+  );
+  const clear = document.querySelector<HTMLButtonElement>('[data-clear]');
+  const current = document.querySelector<HTMLElement>('section[data-current]');
   const sections = [
     ...document.querySelectorAll<HTMLElement>('section[data-year]'),
   ];
@@ -107,45 +131,150 @@ const { current, groups } = await getBooks();
     );
   }
 
-  if (filter && select && status) {
-    const keys = new Set(sections.map((section) => section.dataset.year));
+  if (input && select && status && empty && emptyMessage && clear) {
+    const all = current ? [current, ...sections] : sections;
+    const cards = new Map(
+      all.map((section) => [
+        section,
+        [...section.querySelectorAll<HTMLElement>('.book')].map((card) => ({
+          card,
+          words: searchWords(
+            `${card.querySelector('.book__title')?.textContent} ${card.querySelector('.book__author')?.textContent}`
+          ),
+        })),
+      ])
+    );
+    const years = new Set(sections.map((section) => section.dataset.year));
+    // Sections with books matching the last search. Before any search, all do.
+    const hadResults = new Set(all);
+    let searching = false;
+    let total = 0;
 
-    const yearFromUrl = () => {
-      const year = new URL(location.href).searchParams.get('year') ?? '';
-      return keys.has(year) ? year : '';
-    };
+    const query = () => input.value.trim();
 
-    const apply = (year: string, announce: boolean) => {
-      select.value = year;
-      for (const section of sections) {
-        const shown = year === '' || section.dataset.year === year;
-        section.hidden = !shown;
-        // Picking a year the visitor collapsed would otherwise show nothing.
-        if (shown && year !== '') toggles.get(section)?.(true);
+    const inYear = (section: HTMLElement, year: string) =>
+      year === '' ||
+      section.dataset.year === year ||
+      // A book being read now belongs to this year. Checked in the browser so
+      // it doesn't go stale between New Year and the next deploy.
+      (section === current && year === String(new Date().getFullYear()));
+
+    const apply = () => {
+      const year = select.value;
+      const typed = searchWords(input.value);
+      const starting = typed.length > 0 && !searching;
+      searching = typed.length > 0;
+      total = 0;
+      for (const section of all) {
+        let count = 0;
+        let matched = 0;
+        for (const { card, words } of cards.get(section) ?? []) {
+          const match = matchesSearch(typed, words);
+          const shown = match && inYear(section, year);
+          card.hidden = !shown;
+          if (shown) count++;
+          if (match) matched++;
+        }
+        section.hidden = count === 0;
+        // Open years with matches when a search starts or when matches first
+        // appear in them. Ignore the year filter here, so changing years never
+        // reopens a year the visitor collapsed.
+        if (searching && matched && (starting || !hadResults.has(section)))
+          toggles.get(section)?.(true);
+        if (matched) hadResults.add(section);
+        else hadResults.delete(section);
+        total += count;
       }
-      if (!announce) return;
-      const label = select.selectedOptions[0]?.textContent ?? '';
-      status.textContent = year ? `Showing ${label}` : 'Showing all years';
+
+      empty.hidden = total > 0;
+      if (total === 0) {
+        const where =
+          year === ''
+            ? ''
+            : year === 'undated'
+              ? ' among undated books'
+              : ` in ${year}`;
+        emptyMessage.textContent = `No books match “${query()}”${where}.`;
+      }
     };
 
-    filter.hidden = false;
-    apply(yearFromUrl(), false);
+    const announce = () => {
+      if (total === 0) status.textContent = emptyMessage.textContent;
+      else if (searching)
+        status.textContent = `${total} ${total === 1 ? 'book matches' : 'books match'}`;
+      else
+        status.textContent = select.value
+          ? `Showing ${select.selectedOptions[0]?.textContent}`
+          : 'Showing all years';
+    };
 
-    // replaceState, not pushState: some browsers fire change on every arrow
-    // key in a closed select, which would flood the history with entries.
-    select.addEventListener('change', () => {
+    let pending: number | undefined;
+
+    const commit = () => {
+      clearTimeout(pending);
+      pending = undefined;
       const url = new URL(location.href);
-      if (select.value) url.searchParams.set('year', select.value);
-      else url.searchParams.delete('year');
-      history.replaceState(history.state, '', url);
-      apply(select.value, true);
+      const params = { q: query(), year: select.value };
+      for (const [name, value] of Object.entries(params)) {
+        if (value) url.searchParams.set(name, value);
+        else url.searchParams.delete(name);
+      }
+      if (url.href === location.href) return;
+      // replaceState, not pushState, so typing doesn't fill the Back button.
+      // Safari throws after 100 history updates in 10 seconds; the filter
+      // already ran, so only the URL lags.
+      try {
+        history.replaceState(history.state, '', url);
+      } catch {}
+    };
+
+    const params = new URL(location.href).searchParams;
+    // Always set it: a reload can restore the old typed text over a new URL.
+    input.value = params.get('q') ?? '';
+    const year = params.get('year') ?? '';
+    select.value = years.has(year) ? year : '';
+    apply();
+
+    // Filter on every key, but update the URL and screen readers only once
+    // typing pauses: both are rate-limited or noisy if done per key.
+    input.addEventListener('input', () => {
+      apply();
+      clearTimeout(pending);
+      pending = window.setTimeout(() => {
+        commit();
+        announce();
+      }, 300);
+    });
+
+    select.addEventListener('change', () => {
+      // A year the visitor collapsed would otherwise show only its heading.
+      if (select.value) {
+        const section = sections.find((s) => s.dataset.year === select.value);
+        if (section) toggles.get(section)?.(true);
+      }
+      apply();
+      commit();
+      announce();
+    });
+
+    clear.addEventListener('click', () => {
+      input.value = '';
+      // Focus before apply() hides this button, or focus falls to the page.
+      input.focus();
+      apply();
+      commit();
+      announce();
+    });
+
+    addEventListener('pagehide', () => {
+      if (pending !== undefined) commit();
     });
   }
 </script>
 
 <style>
   .reading section[hidden],
-  .reading__filter[hidden] {
+  .reading__empty[hidden] {
     display: none;
   }
 
@@ -212,10 +341,42 @@ const { current, groups } = await getBooks();
   }
 
   .reading__filter {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 1ch;
+    gap: 10px 1ch;
+  }
+
+  .reading__filter label[for='year-filter'] {
+    margin-left: 2ch;
+  }
+
+  .reading__filter input {
+    width: 100%;
+  }
+
+  /* Chrome and Safari draw the clear button in system blue. */
+  .reading__filter input::-webkit-search-cancel-button {
+    appearance: none;
+    width: 0.75em;
+    height: 0.75em;
+    background: var(--accent);
+    mask:
+      linear-gradient(45deg, transparent 43%, #000 43% 57%, transparent 57%),
+      linear-gradient(-45deg, transparent 43%, #000 43% 57%, transparent 57%);
+    cursor: pointer;
+  }
+
+  .reading__empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1em 2ch;
     margin-top: 25px;
+  }
+
+  .reading__empty p {
+    margin: 0;
   }
 
   .reading__credit {
@@ -230,6 +391,11 @@ const { current, groups } = await getBooks();
       padding-right: 10px;
     }
 
+    .reading__filter input::-webkit-search-cancel-button {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+
     /* Forced colors repaint the transparent borders that shape the caret,
        turning it into a box. */
     .reading :global(.year__toggle)::before {
@@ -239,12 +405,19 @@ const { current, groups } = await getBooks();
     }
   }
 
+  /* Print the whole list whatever the screen filters show. */
   @media print {
-    .reading__filter {
+    .reading__filter,
+    .reading__empty {
       display: none;
     }
 
     .reading section[hidden] {
+      display: block;
+    }
+
+    /* The cards are BookCard's markup, outside this file's scoped styles. */
+    .reading :global(.book[hidden]) {
       display: block;
     }
 
@@ -261,6 +434,14 @@ const { current, groups } = await getBooks();
   }
 
   @media (max-width: 684px) {
+    .reading__filter {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .reading__filter label[for='year-filter'] {
+      margin-left: 0;
+    }
+
     .books {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
