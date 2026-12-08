@@ -44,7 +44,7 @@ const { current, groups } = await getBooks();
     <div class="reading__empty" data-empty hidden>
       <p data-empty-message></p>
       <button type="button" data-clear>
-        Clear search
+        Clear filters
       </button>
     </div>
 
@@ -259,6 +259,7 @@ const { current, groups } = await getBooks();
 
     clear.addEventListener('click', () => {
       input.value = '';
+      select.value = '';
       // Focus before apply() hides this button, or focus falls to the page.
       input.focus();
       apply();
