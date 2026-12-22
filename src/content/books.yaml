@@ -8,6 +8,7 @@
 # current: true while reading (no finished date yet).
 # cover: Open Library cover ID, the number in
 #   https://covers.openlibrary.org/b/id/{cover}-M.jpg. Omit if none exists.
+#   `npm run build` downloads it to src/assets/covers/; commit that file too.
 - title: "The Remains of the Day"
   author: "Kazuo Ishiguro"
   current: true

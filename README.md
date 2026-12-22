@@ -8,7 +8,7 @@ Personal blog built with [Astro](https://astro.build/), deployed to GitHub Pages
 nvm install       # Install and use the Node.js version in .nvmrc
 npm ci            # Install dependencies (clean)
 npm run dev       # Start dev server
-npm run build     # Typecheck + build
+npm run build     # Typecheck, sync book covers, build
 npm run preview   # Preview production build
 npm run check     # TypeScript/Astro check only
 ```

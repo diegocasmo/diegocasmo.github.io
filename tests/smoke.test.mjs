@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -140,6 +140,35 @@ test('reading page and Markdown put every book in its section', () => {
   }
   assert.deepEqual(lines.sort(), expected);
   assert.ok(output('llms.txt').includes('/reading.md)'));
+});
+
+test('reading page shows each book its own cover, served from the site', () => {
+  const books = parseYaml(
+    readFileSync(join(root, 'src/content/books.yaml'), 'utf8')
+  );
+  for (const card of elements(page('/reading/'), 'li', { class: 'book' })) {
+    const title = text(element(card, 'p', { class: 'book__title' })).trim();
+    const author = text(element(card, 'p', { class: 'book__author' })).trim();
+    const covers = books
+      .filter((book) => book.title === title && book.author === author)
+      .map((book) => book.cover);
+    const [image] = elements(card, 'img');
+    if (!image) {
+      assert.ok(covers.includes(undefined), `${title} has no cover`);
+      continue;
+    }
+    const urls = [
+      attribute(image, 'src'),
+      ...attribute(image, 'srcset')
+        .split(', ')
+        .map((candidate) => candidate.split(' ')[0]),
+    ];
+    for (const url of urls) {
+      const id = url.match(/^\/_astro\/(\d+)\.[^/]+\.webp$/)?.[1];
+      assert.ok(id && covers.includes(id), `${title} shows ${url}`);
+      assert.ok(existsSync(join(root, 'dist', url)), url);
+    }
+  }
 });
 
 test('reading page shows a labelled search and year filter', () => {

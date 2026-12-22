@@ -1,3 +1,4 @@
+import type { ImageMetadata } from 'astro';
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { parse } from 'yaml';
 import source from '../content/books.yaml?raw';
@@ -11,11 +12,20 @@ export interface YearGroup {
   books: Book[];
 }
 
-/** Open Library cover sizes: M is 180px wide, L up to about 500px. */
-export function coverUrl(book: Book, size: 'M' | 'L' = 'M') {
-  return book.cover
-    ? `https://covers.openlibrary.org/b/id/${book.cover}-${size}.jpg`
-    : undefined;
+const covers = import.meta.glob<ImageMetadata>('../assets/covers/*.jpg', {
+  eager: true,
+  import: 'default',
+});
+
+export function coverImage(book: Book) {
+  if (!book.cover) return undefined;
+  const image = covers[`../assets/covers/${book.cover}.jpg`];
+  if (!image) {
+    throw new Error(
+      `No cover file for "${book.title}" (${book.cover}). Run \`npm run build\` to download it.`
+    );
+  }
+  return image;
 }
 
 // file() only logs a YAML syntax error and keeps the previously loaded

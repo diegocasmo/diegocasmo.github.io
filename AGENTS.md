@@ -4,6 +4,8 @@ Personal blog by Diego Castillo: Astro, TypeScript, vanilla CSS, static output d
 
 > `CLAUDE.md` is a symlink to this file. Edit here.
 
+Only agents work in this repo. Never rely on someone remembering a step: automate it, and make a skipped step fail the build.
+
 This file holds only what the code can't tell you: rules, the reasons behind them, and gotchas. Read the code for everything else (`package.json`, `src/content.config.ts`, `.github/`, `src/styles/terminal.css`).
 
 ## Setup and verification
@@ -32,6 +34,7 @@ npm test                         # Node smoke tests against the built files
 ## Invariants and gotchas
 
 - **Use `getPublishedPosts()` (`src/data/posts.ts`) for every post listing, feed, or agent route.** It removes drafts and sorts by date. Calling `getCollection('posts')` anywhere else can leak drafts. Likewise, read books only through `getBooks()` (`src/data/books.ts`). A test allows `getCollection(` only in those two files.
+- **Book covers are committed in `src/assets/covers/`.** `npm run build` downloads missing covers and deletes unused ones (`scripts/sync-covers.mjs`); commit the result with `books.yaml`. CI never downloads: it fails on a mismatch, so an Open Library outage can't block a deploy.
 - **`.md` mirrors and `/llms-full.txt` skip `externalLink` posts.**
 - **Person facts (job title, employer, `sameAs`) live in `src/data/person.ts`.** Both the homepage and `/about` use it with the same `#person` `@id`. Visible prose on `/about` and in `src/data/resume.md` needs a separate update.
 - **The filename is the URL slug** (`/{filename}/`, no date prefix). Renaming a post breaks inbound links unless you add a redirect in `astro.config.mjs`. Never remove existing redirects; they keep legacy date-prefixed and `/posts/` URLs alive.
