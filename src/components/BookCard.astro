@@ -1,12 +1,15 @@
 ---
-import { coverUrl, type Book } from '../data/books';
+import { Image } from 'astro:assets';
+import { coverImage, type Book } from '../data/books';
 
 interface Props {
   book: Book;
 }
 
 const { book } = Astro.props;
-const cover = coverUrl(book);
+const cover = coverImage(book);
+// Widest a cover gets in the five-column layout.
+const DESKTOP_WIDTH = 142;
 ---
 
 <li class="book">
@@ -14,15 +17,12 @@ const cover = coverUrl(book);
   <div class="book__cover" aria-hidden="true">
     <span class="book__typeset">{book.title}</span>
     {cover && (
-      <img
+      <Image
         src={cover}
-        srcset={`${cover} 180w, ${coverUrl(book, 'L')} 500w`}
-        sizes="(max-width: 684px) 50vw, 150px"
         alt=""
-        width="180"
-        height="270"
-        loading="lazy"
-        decoding="async"
+        width={Math.min(DESKTOP_WIDTH, cover.width)}
+        widths={[DESKTOP_WIDTH, cover.width]}
+        sizes={`(max-width: 684px) calc(50vw - 30px), ${DESKTOP_WIDTH}px`}
       />
     )}
   </div>
